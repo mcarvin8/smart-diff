@@ -1,5 +1,17 @@
 # Changelog
 
+## [6.10.0](https://github.com/mcarvin8/smart-diff/compare/v6.9.0...v6.10.0) (2026-12-18)
+
+
+### Features
+
+* add lightweight redact/chunking entry points and broaden secret patterns ([#111](https://github.com/mcarvin8/smart-diff/issues/111)) ([93d27d7](https://github.com/mcarvin8/smart-diff/commit/93d27d78ec3b8e962c08306d167c9c70cf590b54))
+
+
+### Bug Fixes
+
+* redact labeled secret values containing special characters ([#113](https://github.com/mcarvin8/smart-diff/issues/113)) ([b1d732e](https://github.com/mcarvin8/smart-diff/commit/b1d732ec9e4081dbd033ad155a6e6b089c54a94e))
+
 ## [6.9.0](https://github.com/mcarvin8/smart-diff/compare/v6.8.0...v6.9.0) (2026-11-16)
 
 

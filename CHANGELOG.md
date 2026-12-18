@@ -1,5 +1,17 @@
 # Changelog
 
+## [6.11.0](https://github.com/mcarvin8/smart-diff/compare/v6.10.0...v6.11.0) (2026-12-18)
+
+
+### Features
+
+* add strict mode to splitUnifiedDiffIntoFileChunks ([#114](https://github.com/mcarvin8/smart-diff/issues/114)) ([722a70a](https://github.com/mcarvin8/smart-diff/commit/722a70a7b802c746efb5874aa65ed819a953f02f))
+
+
+### Bug Fixes
+
+* preserve CRLF line endings in splitUnifiedDiffIntoFileChunks ([#116](https://github.com/mcarvin8/smart-diff/issues/116)) ([a5a0ba8](https://github.com/mcarvin8/smart-diff/commit/a5a0ba88dc86dd9050d7eb241506c5e79e2a0e4c))
+
 ## [6.10.0](https://github.com/mcarvin8/smart-diff/compare/v6.9.0...v6.10.0) (2026-12-18)
 
 

@@ -260,3 +260,63 @@ describe("splitUnifiedDiffIntoFileChunks (strict)", () => {
     ).toEqual(["not a diff"]);
   });
 });
+
+describe("splitUnifiedDiffIntoFileChunks line endings", () => {
+  const crlf = (lines: string[]) => lines.join("\r\n");
+  const fileA = crlf([
+    "diff --git a/a.txt b/a.txt",
+    "index abc..def 100644",
+    "--- a/a.txt",
+    "+++ b/a.txt",
+    "@@ -1,1 +1,1 @@",
+    "-old",
+    "+new",
+  ]);
+  const fileB = crlf([
+    "diff --git a/b.txt b/b.txt",
+    "index abc..def 100644",
+    "--- a/b.txt",
+    "+++ b/b.txt",
+    "@@ -1,1 +1,1 @@",
+    "-x",
+    "+y",
+  ]);
+
+  it("preserves CRLF line endings in lenient mode", () => {
+    const diff = `${fileA}\r\n${fileB}\r\n`;
+    const chunks = splitUnifiedDiffIntoFileChunks(diff);
+    expect(chunks).toHaveLength(2);
+    expect(chunks.join("\n")).toBe(diff);
+    expect(chunks[1]).toContain("+y\r\n");
+  });
+
+  it("preserves CRLF line endings when falling back to --- headers", () => {
+    const stripped = [fileA, fileB]
+      .map((file) => file.split("\r\n").slice(2).join("\r\n"))
+      .join("\r\n");
+    const chunks = splitUnifiedDiffIntoFileChunks(stripped);
+    expect(chunks).toHaveLength(2);
+    expect(chunks.join("\n")).toBe(stripped);
+  });
+
+  it("preserves CRLF line endings in strict mode", () => {
+    const diff = `${fileA}\r\n${fileB}`;
+    const chunks = splitUnifiedDiffIntoFileChunks(diff, { strict: true });
+    expect(chunks).toHaveLength(2);
+    expect(chunks.join("\n")).toBe(diff);
+  });
+
+  it("preserves mixed line endings exactly", () => {
+    const diff = `${fileA}\n${fileB.replaceAll("\r\n", "\n")}\r\n`;
+    expect(splitUnifiedDiffIntoFileChunks(diff).join("\n")).toBe(diff);
+  });
+
+  it("trims the trailing CR from the header in strict-mode error messages", () => {
+    const truncated = "diff --git a/z.txt b/z.txt\r\nindex abc..def 100644";
+    expect(() =>
+      splitUnifiedDiffIntoFileChunks(`${fileA}\r\n${truncated}`, {
+        strict: true,
+      }),
+    ).toThrow("File chunk 2 (diff --git a/z.txt b/z.txt) has no hunks");
+  });
+});

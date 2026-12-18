@@ -94,7 +94,7 @@ function splitStrict(lines: string[]): string[] {
     if (!hasChangeContent(chunkLines)) {
       throw new DiffParseError(
         "empty-chunk",
-        `File chunk ${index + 1} (${chunkLines[0]}) has no hunks or change markers`,
+        `File chunk ${index + 1} (${chunkLines[0].trimEnd()}) has no hunks or change markers`,
         index,
       );
     }
@@ -111,6 +111,8 @@ function splitStrict(lines: string[]): string[] {
  *
  * Returns an empty array for empty input, and a single chunk for a diff with
  * no detectable file boundaries (already-small or unrecognized input).
+ * Line endings are preserved: joining the chunks with `\n` reproduces the
+ * input exactly, including CRLF lines.
  *
  * Pass `{ strict: true }` to throw a {@link DiffParseError} on malformed
  * input instead of falling back; see {@link SplitUnifiedDiffOptions}.
@@ -121,7 +123,10 @@ export function splitUnifiedDiffIntoFileChunks(
 ): string[] {
   if (diffText.length === 0) return [];
 
-  const lines = diffText.split(/\r?\n/);
+  // Split on `\n` only so a CRLF line keeps its trailing `\r`; rejoining
+  // with `\n` then reproduces the input byte-for-byte. Boundary and marker
+  // checks only look at line prefixes, so the `\r` doesn't affect them.
+  const lines = diffText.split("\n");
   if (options.strict) return splitStrict(lines);
 
   const hasDiffGitLines = lines.some((line) => line.startsWith("diff --git "));

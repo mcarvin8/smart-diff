@@ -92,6 +92,81 @@ describe("redactSecrets", () => {
     expect(out).toContain("abcdef1234567890");
   });
 
+  it("redacts a GitHub fine-grained personal access token", () => {
+    const token = `github_pat_${"A1b2C3d4E5".repeat(3)}_${"x".repeat(40)}`;
+    const out = redactSecrets(`+GH_TOKEN=${token}`);
+    expect(out).toContain("[REDACTED:github-token]");
+    expect(out).not.toContain(token);
+  });
+
+  it("redacts a GitLab personal access token", () => {
+    const token = `glpat-${"a1B2c3D4e5".repeat(2)}`;
+    const out = redactSecrets(`+gitlab: ${token}`);
+    expect(out).toContain("[REDACTED:gitlab-token]");
+    expect(out).not.toContain(token);
+  });
+
+  it("redacts an npm access token", () => {
+    const token = `npm_${"a1B2c3".repeat(6)}`;
+    const out = redactSecrets(`+//registry.npmjs.org/:_authToken=${token}`);
+    expect(out).toContain("[REDACTED:npm-token]");
+    expect(out).not.toContain(token);
+  });
+
+  it("redacts an Anthropic API key with its own label", () => {
+    const key = `sk-ant-api03-${"a1B2c3D4".repeat(4)}`;
+    const out = redactSecrets(`+client = new Anthropic("${key}")`);
+    expect(out).toContain("[REDACTED:anthropic-api-key]");
+    expect(out).not.toContain("[REDACTED:openai-api-key]");
+    expect(out).not.toContain(key);
+  });
+
+  it("redacts OpenAI API keys, including project keys", () => {
+    const legacy = `sk-${"a1B2c3D4".repeat(6)}`;
+    const project = `sk-proj-${"a1B2_c3D4-".repeat(5)}`;
+    const out = redactSecrets(`+keys = ["${legacy}", "${project}"]`);
+    expect(out.match(/\[REDACTED:openai-api-key\]/g)).toHaveLength(2);
+    expect(out).not.toContain(legacy);
+    expect(out).not.toContain(project);
+  });
+
+  it("redacts a Stripe restricted key", () => {
+    const out = redactSecrets(`+const k = "rk_live_${"a".repeat(24)}";`);
+    expect(out).toContain("[REDACTED:stripe-key]");
+  });
+
+  it("redacts an AWS secret access key, including quoted JSON keys", () => {
+    const secret = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+    const envOut = redactSecrets(`+AWS_SECRET_ACCESS_KEY=${secret}`);
+    expect(envOut).toContain(
+      "AWS_SECRET_ACCESS_KEY=[REDACTED:aws-secret-access-key]",
+    );
+    const jsonOut = redactSecrets(`+  "aws_secret_access_key": "${secret}",`);
+    expect(jsonOut).toContain(
+      '"aws_secret_access_key": "[REDACTED:aws-secret-access-key]"',
+    );
+    expect(jsonOut).not.toContain(secret);
+  });
+
+  it("redacts a Salesforce access token, even after a Bearer prefix", () => {
+    const token = `00D5g000004ABCD!AQ0AQ${"Ab1.Cd2_Ef3".repeat(8)}`;
+    const out = redactSecrets(`+Authorization: Bearer ${token}`);
+    expect(out).toContain("[REDACTED:salesforce-access-token]");
+    expect(out).not.toContain("!AQ0AQ");
+  });
+
+  it("redacts a Salesforce refresh token", () => {
+    const token = `5Aep861${"Ab1.Cd2_Ef3".repeat(8)}`;
+    const out = redactSecrets(`+refresh = ${token}`);
+    expect(out).toContain("[REDACTED:salesforce-refresh-token]");
+    expect(out).not.toContain(token);
+  });
+
+  it("does not treat ordinary sk-/org-id-like text as secrets", () => {
+    const text = "+// see sk-learn docs; org 00D5g000004ABCD is the sandbox";
+    expect(redactSecrets(text)).toBe(text);
+  });
+
   it("exposes DEFAULT_SECRET_PATTERNS with unique rule names", () => {
     const names = DEFAULT_SECRET_PATTERNS.map((r) => r.name);
     expect(new Set(names).size).toBe(names.length);

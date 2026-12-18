@@ -336,6 +336,23 @@ The package also exports helpers for building a custom pipeline on top of the sa
 - **Types**: `LlmProviderId`, `LlmModelProvider`, `ChatModel`, `ChatCallOptions`, `ChatResult`, `ChatUsage`, `ResolveLanguageModelOptions`, `GenerateSummaryInput`, `SummarizeFlags`, `SummaryContext`, `LlmUsageReport`, `DiffFileSummary`, `DiffSummary`, `CommitInfo`, `GitClient`, `GitDiffRangeQuery`, `DiffPathFilter`, `DiffShapingOptions`, `PathFilterPredicate`, `RenderedFileDiff`, `SecretRedactionRule`
   - `DiffFileSummary.binary?: boolean` is `true` when either blob sniffs as binary; absent for text files
 
+#### Lightweight entry points
+
+The main entry point bundles the git client and every LLM provider. If you only need redaction or chunking, import a subpath instead. Each one is a few kilobytes and has no runtime dependencies:
+
+| Import                         | Exports                                                                |
+| ------------------------------ | ---------------------------------------------------------------------- |
+| `@mcarvin/smart-diff/redact`   | `redactSecrets`, `DEFAULT_SECRET_PATTERNS`, type `SecretRedactionRule` |
+| `@mcarvin/smart-diff/chunking` | `splitUnifiedDiffIntoFileChunks`, `groupDiffChunksByBudget`            |
+
+```js
+import { redactSecrets } from "@mcarvin/smart-diff/redact";
+
+const safe = redactSecrets(diffText);
+```
+
+`DEFAULT_SECRET_PATTERNS` covers AWS access key IDs and secret access keys, PEM private keys, GitHub classic and fine-grained tokens, GitLab and npm tokens, Slack tokens, Google API keys, Stripe secret and restricted keys, OpenAI and Anthropic API keys, Salesforce access and refresh tokens, JWTs, `Bearer` headers, basic-auth URL passwords, and generic `KEY=value` secret assignments. These are heuristics, not a full secret scanner.
+
 ## AI coding agent skills (no API key)
 
 smart-diff ships three [Agent Skills](https://agentskills.io) that work in Claude Code, GitHub Copilot, and other coding agents that support skills:

@@ -22,7 +22,9 @@ describe("lightweight subpath entry points", () => {
     expect(chunkingEntry.groupDiffChunksByBudget).toBe(
       main.groupDiffChunksByBudget,
     );
+    expect(chunkingEntry.DiffParseError).toBe(main.DiffParseError);
     expect(Object.keys(chunkingEntry).sort()).toEqual([
+      "DiffParseError",
       "groupDiffChunksByBudget",
       "splitUnifiedDiffIntoFileChunks",
     ]);

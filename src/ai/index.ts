@@ -20,7 +20,12 @@ export type {
   SummarizeFlags,
   SummaryContext,
 } from "./aiTypes.js";
+export type {
+  DiffParseErrorReason,
+  SplitUnifiedDiffOptions,
+} from "./diffChunking.js";
 export {
+  DiffParseError,
   groupDiffChunksByBudget,
   splitUnifiedDiffIntoFileChunks,
 } from "./diffChunking.js";

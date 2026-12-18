@@ -1,4 +1,5 @@
 import {
+  DiffParseError,
   groupDiffChunksByBudget,
   splitUnifiedDiffIntoFileChunks,
 } from "../src/ai/diffChunking";
@@ -144,5 +145,118 @@ describe("groupDiffChunksByBudget", () => {
     expect(groupDiffChunksByBudget(chunks, 11)).toEqual(["aaaaa\nbbbbb"]);
     // one char over budget forces a split
     expect(groupDiffChunksByBudget(chunks, 10)).toEqual(["aaaaa", "bbbbb"]);
+  });
+});
+
+describe("splitUnifiedDiffIntoFileChunks (strict)", () => {
+  const modified = [
+    "diff --git a/a.ts b/a.ts",
+    "index abc..def 100644",
+    "--- a/a.ts",
+    "+++ b/a.ts",
+    "@@ -1,1 +1,1 @@",
+    "-old",
+    "+new",
+  ].join("\n");
+
+  function parseError(fn: () => unknown): DiffParseError {
+    try {
+      fn();
+    } catch (error) {
+      expect(error).toBeInstanceOf(DiffParseError);
+      return error as DiffParseError;
+    }
+    throw new Error("expected DiffParseError");
+  }
+
+  it("returns the same chunks as lenient mode for a well-formed diff", () => {
+    const other = modified.replaceAll("a.ts", "b.ts");
+    const diff = `${modified}\n${other}\n`;
+    expect(splitUnifiedDiffIntoFileChunks(diff, { strict: true })).toEqual(
+      splitUnifiedDiffIntoFileChunks(diff),
+    );
+  });
+
+  it("still returns [] for empty input", () => {
+    expect(splitUnifiedDiffIntoFileChunks("", { strict: true })).toEqual([]);
+  });
+
+  it("accepts hunkless chunks for binary, mode, rename, and empty-file changes", () => {
+    const hunkless = [
+      ["diff --git a/i.png b/i.png", "Binary files a/i.png and b/i.png differ"],
+      ["diff --git a/b.bin b/b.bin", "GIT binary patch", "literal 4"],
+      ["diff --git a/run.sh b/run.sh", "old mode 100644", "new mode 100755"],
+      [
+        "diff --git a/old.ts b/new.ts",
+        "similarity index 100%",
+        "rename from old.ts",
+        "rename to new.ts",
+      ],
+      [
+        "diff --git a/c.ts b/d.ts",
+        "similarity index 100%",
+        "copy from c.ts",
+        "copy to d.ts",
+      ],
+      ["diff --git a/e.txt b/e.txt", "new file mode 100644", "index 0..e69de"],
+      ["diff --git a/f.txt b/f.txt", "deleted file mode 100644"],
+    ].map((lines) => lines.join("\n"));
+    expect(
+      splitUnifiedDiffIntoFileChunks(hunkless.join("\n"), { strict: true }),
+    ).toEqual(hunkless);
+  });
+
+  it("ignores blank lines before the first file header", () => {
+    expect(
+      splitUnifiedDiffIntoFileChunks(`\n  \n${modified}`, { strict: true }),
+    ).toEqual([modified]);
+  });
+
+  it("throws no-file-headers instead of falling back to --- headers", () => {
+    const stripped = modified.split("\n").slice(2).join("\n");
+    expect(splitUnifiedDiffIntoFileChunks(stripped)).toHaveLength(1);
+    const error = parseError(() =>
+      splitUnifiedDiffIntoFileChunks(stripped, { strict: true }),
+    );
+    expect(error.reason).toBe("no-file-headers");
+    expect(error.name).toBe("DiffParseError");
+    expect(error.chunkIndex).toBeUndefined();
+  });
+
+  it("throws no-file-headers for unrecognized text", () => {
+    const error = parseError(() =>
+      splitUnifiedDiffIntoFileChunks("not a diff", { strict: true }),
+    );
+    expect(error.reason).toBe("no-file-headers");
+  });
+
+  it("throws leading-garbage for text before the first file header", () => {
+    const error = parseError(() =>
+      splitUnifiedDiffIntoFileChunks(
+        `warning: CRLF will be replaced\n${modified}`,
+        {
+          strict: true,
+        },
+      ),
+    );
+    expect(error.reason).toBe("leading-garbage");
+  });
+
+  it("throws empty-chunk with the index of a truncated file chunk", () => {
+    const truncated = "diff --git a/z.ts b/z.ts\nindex abc..def 100644";
+    const error = parseError(() =>
+      splitUnifiedDiffIntoFileChunks(`${modified}\n${truncated}`, {
+        strict: true,
+      }),
+    );
+    expect(error.reason).toBe("empty-chunk");
+    expect(error.chunkIndex).toBe(1);
+    expect(error.message).toContain("diff --git a/z.ts b/z.ts");
+  });
+
+  it("is lenient when strict is false or omitted", () => {
+    expect(
+      splitUnifiedDiffIntoFileChunks("not a diff", { strict: false }),
+    ).toEqual(["not a diff"]);
   });
 });

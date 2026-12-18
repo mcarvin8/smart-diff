@@ -9,6 +9,99 @@ function isFileHeaderStart(line: string): boolean {
   return /^--- (a\/|"a\/|\/dev\/null)/.test(line);
 }
 
+/** Why strict-mode parsing in {@link splitUnifiedDiffIntoFileChunks} rejected its input. */
+export type DiffParseErrorReason =
+  | "no-file-headers"
+  | "leading-garbage"
+  | "empty-chunk";
+
+/**
+ * Thrown by {@link splitUnifiedDiffIntoFileChunks} when `strict` is enabled
+ * and the input isn't a well-formed `git diff` patch. Branch on `reason`
+ * rather than the message text.
+ */
+export class DiffParseError extends Error {
+  readonly reason: DiffParseErrorReason;
+  /** Zero-based index of the offending file chunk, for `empty-chunk`. */
+  readonly chunkIndex?: number;
+
+  constructor(
+    reason: DiffParseErrorReason,
+    message: string,
+    chunkIndex?: number,
+  ) {
+    super(message);
+    this.name = "DiffParseError";
+    this.reason = reason;
+    if (chunkIndex !== undefined) this.chunkIndex = chunkIndex;
+  }
+}
+
+export type SplitUnifiedDiffOptions = {
+  /**
+   * Reject input that isn't a well-formed `git diff` patch instead of
+   * guessing. When `true`, throws a {@link DiffParseError} if:
+   * - there are no `diff --git ` lines (no `--- a/...` fallback and no
+   *   single-chunk result) — reason `no-file-headers`;
+   * - non-blank text appears before the first `diff --git ` line — reason
+   *   `leading-garbage`;
+   * - a file chunk has no `@@` hunk and no binary, mode, rename/copy, or
+   *   new/deleted-file marker, which usually means a truncated patch —
+   *   reason `empty-chunk`.
+   *
+   * Empty input still returns `[]`. Defaults to `false` (lenient).
+   */
+  strict?: boolean;
+};
+
+/**
+ * Lines that make a `git diff` file chunk meaningful even without an `@@`
+ * hunk: binary changes, mode-only changes, pure renames/copies, and empty
+ * added/deleted files.
+ */
+const HUNKLESS_CHANGE_MARKER =
+  /^(?:Binary files |GIT binary patch|old mode |new mode |new file mode |deleted file mode |rename from |copy from |similarity index )/;
+
+function hasChangeContent(chunkLines: string[]): boolean {
+  return chunkLines.some(
+    (line) => line.startsWith("@@ ") || HUNKLESS_CHANGE_MARKER.test(line),
+  );
+}
+
+function splitStrict(lines: string[]): string[] {
+  const firstBoundary = lines.findIndex((line) =>
+    line.startsWith("diff --git "),
+  );
+  if (firstBoundary === -1) {
+    throw new DiffParseError(
+      "no-file-headers",
+      "Diff contains no `diff --git` file headers",
+    );
+  }
+  if (lines.slice(0, firstBoundary).some((line) => line.trim() !== "")) {
+    throw new DiffParseError(
+      "leading-garbage",
+      "Diff has non-blank text before the first `diff --git` file header",
+    );
+  }
+
+  const chunks: string[][] = [];
+  for (const line of lines.slice(firstBoundary)) {
+    if (line.startsWith("diff --git ")) chunks.push([]);
+    chunks[chunks.length - 1].push(line);
+  }
+  chunks.forEach((chunkLines, index) => {
+    if (!hasChangeContent(chunkLines)) {
+      throw new DiffParseError(
+        "empty-chunk",
+        `File chunk ${index + 1} (${chunkLines[0]}) has no hunks or change markers`,
+        index,
+      );
+    }
+  });
+  return chunks.map((chunkLines) => chunkLines.join("\n"));
+}
+
 /**
  * Split a unified diff into one chunk per file. Prefers `diff --git ` lines
  * as the boundary marker — unambiguous, since hunk body lines always start
@@ -18,11 +111,19 @@ function isFileHeaderStart(line: string): boolean {
  *
  * Returns an empty array for empty input, and a single chunk for a diff with
  * no detectable file boundaries (already-small or unrecognized input).
+ *
+ * Pass `{ strict: true }` to throw a {@link DiffParseError} on malformed
+ * input instead of falling back; see {@link SplitUnifiedDiffOptions}.
  */
-export function splitUnifiedDiffIntoFileChunks(diffText: string): string[] {
+export function splitUnifiedDiffIntoFileChunks(
+  diffText: string,
+  options: SplitUnifiedDiffOptions = {},
+): string[] {
   if (diffText.length === 0) return [];
 
   const lines = diffText.split(/\r?\n/);
+  if (options.strict) return splitStrict(lines);
+
   const hasDiffGitLines = lines.some((line) => line.startsWith("diff --git "));
   const isBoundary = hasDiffGitLines
     ? (line: string) => line.startsWith("diff --git ")

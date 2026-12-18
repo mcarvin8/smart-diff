@@ -41,11 +41,15 @@ function unquoteGitPath(token: string): string | undefined {
   for (const match of token
     .slice(1, -1)
     .matchAll(/\\([0-7]{3}|[abtnvfr"\\])|([^\\]+)|(\\)/g)) {
-    const [, escape, literal] = match;
+    const [, escapeCode, literal] = match;
     if (literal !== undefined) bytes.push(...encoder.encode(literal));
-    else if (escape === undefined) return undefined;
+    else if (escapeCode === undefined) return undefined;
     else
-      bytes.push(escape.length === 3 ? parseInt(escape, 8) : C_ESCAPES[escape]);
+      bytes.push(
+        escapeCode.length === 3
+          ? parseInt(escapeCode, 8)
+          : C_ESCAPES[escapeCode],
+      );
   }
   return new TextDecoder().decode(new Uint8Array(bytes));
 }

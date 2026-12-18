@@ -373,6 +373,31 @@ try {
 }
 ```
 
+##### Pairing chunks with file paths
+
+Chunks carry no structured path. To label them, ask git for the path list and pair the two by position, after checking that the counts match:
+
+```js
+import { execFileSync } from "node:child_process";
+import { splitUnifiedDiffIntoFileChunks } from "@mcarvin/smart-diff/chunking";
+
+const args = ["diff", "--cached", "--no-ext-diff", "--no-color"];
+const patch = execFileSync("git", args, { encoding: "utf8" });
+const paths = execFileSync("git", [...args, "--name-only", "-z"], {
+  encoding: "utf8",
+})
+  .split("\0")
+  .filter(Boolean);
+
+const chunks = splitUnifiedDiffIntoFileChunks(patch, { strict: true });
+if (chunks.length !== paths.length) {
+  throw new Error(`${chunks.length} patches for ${paths.length} paths`);
+}
+const files = chunks.map((diff, i) => ({ path: paths[i], diff }));
+```
+
+This is safe only when both lists come from the **same `git diff` invocation**: the same refs or `--cached`, pathspecs, and rename options (`-M` / `--no-renames`). Add `--name-only -z` and change nothing else. Otherwise the order can differ, and same-length lists will silently pair patches with the wrong files. Don't pair with `getChangedFiles` or another source whose order isn't git's. `-z` keeps unusual file names exactly as they are, where the default output would quote and escape them. For a rename, `--name-only` lists only the new path.
+
 ## AI coding agent skills (no API key)
 
 smart-diff ships three [Agent Skills](https://agentskills.io) that work in Claude Code, GitHub Copilot, and other coding agents that support skills:

@@ -20634,9 +20634,52 @@ var DEFAULT_SECRET_PATTERNS = [
     replacement: "[REDACTED:private-key]"
   },
   {
+    name: "aws-secret-access-key",
+    pattern: /((?:aws_?secret_?access_?key|aws_?secret_?key)["']?\s*[:=]\s*)(["']?)([A-Za-z0-9/+=]{40})(\2)/gi,
+    replacement: (_match, prefix, quote, _value, closeQuote) => `${prefix}${quote}[REDACTED:aws-secret-access-key]${closeQuote}`
+  },
+  {
     name: "github-token",
     pattern: /\bgh[pousr]_[A-Za-z0-9]{36,255}\b/g,
     replacement: "[REDACTED:github-token]"
+  },
+  {
+    name: "github-fine-grained-token",
+    pattern: /\bgithub_pat_[A-Za-z0-9_]{22,255}\b/g,
+    replacement: "[REDACTED:github-token]"
+  },
+  {
+    name: "gitlab-token",
+    pattern: /\bglpat-[A-Za-z0-9_-]{20,}/g,
+    replacement: "[REDACTED:gitlab-token]"
+  },
+  {
+    name: "npm-token",
+    pattern: /\bnpm_[A-Za-z0-9]{36}\b/g,
+    replacement: "[REDACTED:npm-token]"
+  },
+  {
+    // Must run before `openai-api-key`, which would otherwise also match `sk-ant-…`.
+    name: "anthropic-api-key",
+    pattern: /\bsk-ant-[A-Za-z0-9_-]{20,}/g,
+    replacement: "[REDACTED:anthropic-api-key]"
+  },
+  {
+    name: "openai-api-key",
+    pattern: /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g,
+    replacement: "[REDACTED:openai-api-key]"
+  },
+  {
+    // Session IDs / OAuth access tokens: 15- or 18-char org ID, `!`, opaque token.
+    // Runs before `bearer-header`, whose character class stops at the `!`.
+    name: "salesforce-access-token",
+    pattern: /\b00D[A-Za-z0-9]{12,15}![A-Za-z0-9._]{40,}/g,
+    replacement: "[REDACTED:salesforce-access-token]"
+  },
+  {
+    name: "salesforce-refresh-token",
+    pattern: /\b5Aep861[A-Za-z0-9._]{70,}/g,
+    replacement: "[REDACTED:salesforce-refresh-token]"
   },
   {
     name: "slack-token",
@@ -20650,7 +20693,7 @@ var DEFAULT_SECRET_PATTERNS = [
   },
   {
     name: "stripe-key",
-    pattern: /\bsk_(?:live|test)_[A-Za-z0-9]{10,}\b/g,
+    pattern: /\b[rs]k_(?:live|test)_[A-Za-z0-9]{10,}\b/g,
     replacement: "[REDACTED:stripe-key]"
   },
   {

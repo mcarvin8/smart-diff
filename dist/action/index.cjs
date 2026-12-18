@@ -19677,9 +19677,56 @@ var LLM_GATEWAY_REQUIRED_MESSAGE = "No LLM provider configured. Set LLM_PROVIDER
 function isFileHeaderStart(line) {
   return /^--- (a\/|"a\/|\/dev\/null)/.test(line);
 }
-function splitUnifiedDiffIntoFileChunks(diffText) {
+var DiffParseError = class extends Error {
+  constructor(reason, message, chunkIndex) {
+    super(message);
+    this.name = "DiffParseError";
+    this.reason = reason;
+    if (chunkIndex !== void 0) this.chunkIndex = chunkIndex;
+  }
+};
+var HUNKLESS_CHANGE_MARKER = /^(?:Binary files |GIT binary patch|old mode |new mode |new file mode |deleted file mode |rename from |copy from |similarity index )/;
+function hasChangeContent(chunkLines) {
+  return chunkLines.some(
+    (line) => line.startsWith("@@ ") || HUNKLESS_CHANGE_MARKER.test(line)
+  );
+}
+function splitStrict(lines) {
+  const firstBoundary = lines.findIndex(
+    (line) => line.startsWith("diff --git ")
+  );
+  if (firstBoundary === -1) {
+    throw new DiffParseError(
+      "no-file-headers",
+      "Diff contains no `diff --git` file headers"
+    );
+  }
+  if (lines.slice(0, firstBoundary).some((line) => line.trim() !== "")) {
+    throw new DiffParseError(
+      "leading-garbage",
+      "Diff has non-blank text before the first `diff --git` file header"
+    );
+  }
+  const chunks = [];
+  for (const line of lines.slice(firstBoundary)) {
+    if (line.startsWith("diff --git ")) chunks.push([]);
+    chunks[chunks.length - 1].push(line);
+  }
+  chunks.forEach((chunkLines, index) => {
+    if (!hasChangeContent(chunkLines)) {
+      throw new DiffParseError(
+        "empty-chunk",
+        `File chunk ${index + 1} (${chunkLines[0]}) has no hunks or change markers`,
+        index
+      );
+    }
+  });
+  return chunks.map((chunkLines) => chunkLines.join("\n"));
+}
+function splitUnifiedDiffIntoFileChunks(diffText, options = {}) {
   if (diffText.length === 0) return [];
   const lines = diffText.split(/\r?\n/);
+  if (options.strict) return splitStrict(lines);
   const hasDiffGitLines = lines.some((line) => line.startsWith("diff --git "));
   const isBoundary = hasDiffGitLines ? (line) => line.startsWith("diff --git ") : isFileHeaderStart;
   const chunks = [];

@@ -5,7 +5,12 @@
  * batch diffs themselves don't load the git client or LLM provider code
  * bundled into the main entry point.
  */
+export type {
+  DiffParseErrorReason,
+  SplitUnifiedDiffOptions,
+} from "./ai/diffChunking.js";
 export {
+  DiffParseError,
   groupDiffChunksByBudget,
   splitUnifiedDiffIntoFileChunks,
 } from "./ai/diffChunking.js";

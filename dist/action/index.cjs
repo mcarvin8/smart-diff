@@ -19716,7 +19716,7 @@ function splitStrict(lines) {
     if (!hasChangeContent(chunkLines)) {
       throw new DiffParseError(
         "empty-chunk",
-        `File chunk ${index + 1} (${chunkLines[0]}) has no hunks or change markers`,
+        `File chunk ${index + 1} (${chunkLines[0].trimEnd()}) has no hunks or change markers`,
         index
       );
     }
@@ -19725,7 +19725,7 @@ function splitStrict(lines) {
 }
 function splitUnifiedDiffIntoFileChunks(diffText, options = {}) {
   if (diffText.length === 0) return [];
-  const lines = diffText.split(/\r?\n/);
+  const lines = diffText.split("\n");
   if (options.strict) return splitStrict(lines);
   const hasDiffGitLines = lines.some((line) => line.startsWith("diff --git "));
   const isBoundary = hasDiffGitLines ? (line) => line.startsWith("diff --git ") : isFileHeaderStart;

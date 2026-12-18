@@ -14,3 +14,5 @@ export {
   groupDiffChunksByBudget,
   splitUnifiedDiffIntoFileChunks,
 } from "./ai/diffChunking.js";
+export type { FileDiffChunk } from "./ai/diffPathPairing.js";
+export { splitUnifiedDiffByPaths } from "./ai/diffPathPairing.js";

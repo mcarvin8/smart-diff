@@ -9,20 +9,26 @@ function isFileHeaderStart(line: string): boolean {
   return /^--- (a\/|"a\/|\/dev\/null)/.test(line);
 }
 
-/** Why strict-mode parsing in {@link splitUnifiedDiffIntoFileChunks} rejected its input. */
+/**
+ * Why strict-mode parsing in {@link splitUnifiedDiffIntoFileChunks}, or path
+ * pairing in `splitUnifiedDiffByPaths`, rejected its input.
+ */
 export type DiffParseErrorReason =
   | "no-file-headers"
   | "leading-garbage"
-  | "empty-chunk";
+  | "empty-chunk"
+  | "path-count-mismatch"
+  | "path-mismatch";
 
 /**
  * Thrown by {@link splitUnifiedDiffIntoFileChunks} when `strict` is enabled
- * and the input isn't a well-formed `git diff` patch. Branch on `reason`
- * rather than the message text.
+ * and the input isn't a well-formed `git diff` patch, and by
+ * `splitUnifiedDiffByPaths` when chunks and paths don't line up. Branch on
+ * `reason` rather than the message text.
  */
 export class DiffParseError extends Error {
   readonly reason: DiffParseErrorReason;
-  /** Zero-based index of the offending file chunk, for `empty-chunk`. */
+  /** Zero-based index of the offending file chunk, for `empty-chunk` and `path-mismatch`. */
   readonly chunkIndex?: number;
 
   constructor(

@@ -43,6 +43,30 @@ async function buildIndex() {
   ]);
 }
 
+// Lightweight subpath entry points (`@mcarvin/smart-diff/redact`,
+// `@mcarvin/smart-diff/chunking`). Each is bundled on its own so importing
+// it never pulls in the git client or LLM provider code.
+const SUBPATH_ENTRIES = ["redact", "chunking"];
+
+async function buildSubpaths() {
+  await Promise.all(
+    SUBPATH_ENTRIES.flatMap((name) => [
+      build({
+        ...sharedOptions,
+        entryPoints: [`src/${name}.ts`],
+        format: "esm",
+        outfile: `dist/${name}.mjs`,
+      }),
+      build({
+        ...sharedOptions,
+        entryPoints: [`src/${name}.ts`],
+        format: "cjs",
+        outfile: `dist/${name}.cjs`,
+      }),
+    ]),
+  );
+}
+
 async function buildCli() {
   await build({
     ...sharedOptions,
@@ -53,7 +77,7 @@ async function buildCli() {
 }
 
 async function main() {
-  await Promise.all([buildIndex(), buildCli()]);
+  await Promise.all([buildIndex(), buildSubpaths(), buildCli()]);
 }
 
 main().catch((error) => {

@@ -7,6 +7,25 @@
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
   "types": "dist/typings/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/typings/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./redact": {
+      "types": "./dist/typings/redact.d.ts",
+      "import": "./dist/redact.mjs",
+      "require": "./dist/redact.cjs"
+    },
+    "./chunking": {
+      "types": "./dist/typings/chunking.d.ts",
+      "import": "./dist/chunking.mjs",
+      "require": "./dist/chunking.cjs"
+    },
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
   "bin": {
     "smart-diff": "dist/cli.cjs"
   },

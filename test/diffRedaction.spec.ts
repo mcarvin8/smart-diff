@@ -80,6 +80,56 @@ describe("redactSecrets", () => {
     expect(out).not.toContain("superSecretValue123");
   });
 
+  it("redacts bare values containing special characters", () => {
+    const out = redactSecrets("+password=Pa$$w0rd!@#%^&*");
+    expect(out).toBe("+password=[REDACTED]");
+  });
+
+  it("redacts double-quoted values containing special characters and spaces", () => {
+    const out = redactSecrets(`+DB_PASSWORD="c0rrect horse!battery#staple"`);
+    expect(out).toBe(`+DB_PASSWORD="[REDACTED]"`);
+  });
+
+  it("redacts single-quoted values containing special characters", () => {
+    const out = redactSecrets("+client_secret: 'x9!Kq@2#Lm$4%'");
+    expect(out).toBe("+client_secret: '[REDACTED]'");
+  });
+
+  it("redacts values for quoted JSON/YAML keys", () => {
+    const out = redactSecrets(`+  "password": "hunter2!hunter2",`);
+    expect(out).toBe(`+  "password": "[REDACTED]",`);
+  });
+
+  it("redacts a bare value at the end of the text and before a delimiter", () => {
+    expect(redactSecrets("+token=abc!def$ghi")).toBe("+token=[REDACTED]");
+    expect(redactSecrets("+{ token: abc!def$ghi, user: bob }")).toBe(
+      "+{ token: [REDACTED], user: bob }",
+    );
+  });
+
+  it("keeps the specific label when an earlier rule already redacted the value", () => {
+    const out = redactSecrets(`+GITHUB_TOKEN="ghp_${"a".repeat(36)}"`);
+    expect(out).toBe(`+GITHUB_TOKEN="[REDACTED:github-token]"`);
+  });
+
+  it("does not redact function calls assigned to secret-like names", () => {
+    const text = "+const token = createToken(user);";
+    expect(redactSecrets(text)).toBe(text);
+  });
+
+  it("does not redact environment-variable and interpolation references", () => {
+    const lines = [
+      "+password: process.env.DB_PASSWORD",
+      "+api_key = os.environ['API_KEY']",
+      "+token: import.meta.env.VITE_TOKEN",
+      "+password=$DB_PASSWORD",
+      "+token: ${{ secrets.GITHUB_TOKEN }}",
+      '+password: "${DB_PASSWORD}"',
+      "+secret: '${SECRET_VALUE}'",
+    ];
+    for (const line of lines) expect(redactSecrets(line)).toBe(line);
+  });
+
   it("does not redact short, non-secret-shaped values", () => {
     const text = "+const enabled = true;";
     expect(redactSecrets(text)).toBe(text);

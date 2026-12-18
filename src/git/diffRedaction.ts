@@ -130,16 +130,29 @@ export const DEFAULT_SECRET_PATTERNS: readonly SecretRedactionRule[] = [
     ) => `${prefix}[REDACTED:password]${at}`,
   },
   {
+    // Matches `name = value` / `name: value` / `"name": "value"` for common
+    // secret-like names. Values may contain any character (passwords and
+    // tokens often include `!@$#%^&*`):
+    //   - quoted: anything up to the closing quote on the same line, unless
+    //     it is a `${...}` interpolation or was already redacted (and
+    //     labeled) by an earlier rule;
+    //   - bare: a run of non-delimiter characters that must end at a
+    //     delimiter, so `getToken()` isn't partially redacted, and that
+    //     isn't a variable or env reference (`$VAR`, `process.env.X`,
+    //     `os.environ[...]`, `import.meta.env.X`).
     name: "labeled-secret-assignment",
     pattern:
-      /((?:api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|private[_-]?key|client[_-]?secret)\s*[:=]\s*)(['"]?)([A-Za-z0-9\-_./+=]{8,})(\2)/gi,
+      /((?:api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|private[_-]?key|client[_-]?secret)["']?\s*[:=]\s*)(?:"(?!\$\{|\[REDACTED)([^"\r\n]{8,})"|'(?!\$\{|\[REDACTED)([^'\r\n]{8,})'|(?!(?:process\.env|os\.environ|import\.meta\.env)\b|\$)([^\s'"`,;(){}[\]<>]{8,})(?=[\s'"`,;)}\]>]|$))/gi,
     replacement: (
       _match: string,
       prefix: string,
-      quote: string,
-      _value: string,
-      closeQuote: string,
-    ) => `${prefix}${quote}[REDACTED]${closeQuote}`,
+      doubleQuoted: string | undefined,
+      singleQuoted: string | undefined,
+    ) => {
+      if (doubleQuoted !== undefined) return `${prefix}"[REDACTED]"`;
+      if (singleQuoted !== undefined) return `${prefix}'[REDACTED]'`;
+      return `${prefix}[REDACTED]`;
+    },
   },
 ];
 

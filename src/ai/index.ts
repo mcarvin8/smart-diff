@@ -29,6 +29,8 @@ export {
   groupDiffChunksByBudget,
   splitUnifiedDiffIntoFileChunks,
 } from "./diffChunking.js";
+export type { FileDiffChunk } from "./diffPathPairing.js";
+export { splitUnifiedDiffByPaths } from "./diffPathPairing.js";
 export type {
   ChatCallOptions,
   ChatModel,

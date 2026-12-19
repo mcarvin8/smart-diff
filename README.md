@@ -330,20 +330,20 @@ smart-diff main --merge-base --emit-context --map-reduce --out-dir ./ctx
 The package also exports helpers for building a custom pipeline on top of the same git and LLM behavior:
 
 - **Git**: `createGitClient(cwd?, timeout?)` _(async — returns `Promise<GitClient>`, a live [`@scolladon/tsgit`](https://github.com/scolladon/tsgit) repository handle; call `git.dispose()` when done)_, `getRepoRoot`, `getCommits`, `getDiff`, `getDiffSummary`, `getChangedFiles`, `filterCommitsByMessageRegexes`, `buildPathFilterPredicate`, `matchesAnyPath`, `renderFileDiff`, `renderUnifiedDiff`, `buildFileSummary`, `mergeFileSummariesByPath`, `summarizeFiles`, `shapeUnifiedDiff`, `redactSecrets`, `DEFAULT_NOISE_EXCLUDES`, `DEFAULT_SECRET_PATTERNS` — `timeout` is in milliseconds; omit for no timeout
-- **AI**: `generateSummary`, `generateSummaryWithUsage`, `buildGitDiffSummaryContext`, `buildSummaryContext`, `buildReduceUserContent`, `resolveLlmMaxDiffChars`, `resolveLlmMaxRetries`, `truncateUnifiedDiffForLlm`, `splitUnifiedDiffIntoFileChunks`, `groupDiffChunksByBudget`, `DiffParseError`
+- **AI**: `generateSummary`, `generateSummaryWithUsage`, `buildGitDiffSummaryContext`, `buildSummaryContext`, `buildReduceUserContent`, `resolveLlmMaxDiffChars`, `resolveLlmMaxRetries`, `truncateUnifiedDiffForLlm`, `splitUnifiedDiffIntoFileChunks`, `splitUnifiedDiffByPaths`, `groupDiffChunksByBudget`, `DiffParseError`
 - **Provider resolution**: `resolveLanguageModel`, `detectLlmProvider`, `isLlmProviderConfigured`, `defaultModelForProvider`, `resolveLlmBaseUrl`, `parseLlmDefaultHeadersFromEnv`
 - **Constants**: `DEFAULT_GIT_DIFF_SYSTEM_PROMPT`, `DEFAULT_MAP_REDUCE_MAP_SYSTEM_PROMPT`, `DEFAULT_MAP_REDUCE_REDUCE_SYSTEM_PROMPT`, `LLM_GATEWAY_REQUIRED_MESSAGE`
-- **Types**: `LlmProviderId`, `LlmModelProvider`, `ChatModel`, `ChatCallOptions`, `ChatResult`, `ChatUsage`, `ResolveLanguageModelOptions`, `GenerateSummaryInput`, `SummarizeFlags`, `SummaryContext`, `LlmUsageReport`, `DiffFileSummary`, `DiffSummary`, `CommitInfo`, `GitClient`, `GitDiffRangeQuery`, `DiffPathFilter`, `DiffShapingOptions`, `PathFilterPredicate`, `RenderedFileDiff`, `SecretRedactionRule`, `SplitUnifiedDiffOptions`, `DiffParseErrorReason`
+- **Types**: `LlmProviderId`, `LlmModelProvider`, `ChatModel`, `ChatCallOptions`, `ChatResult`, `ChatUsage`, `ResolveLanguageModelOptions`, `GenerateSummaryInput`, `SummarizeFlags`, `SummaryContext`, `LlmUsageReport`, `DiffFileSummary`, `DiffSummary`, `CommitInfo`, `GitClient`, `GitDiffRangeQuery`, `DiffPathFilter`, `DiffShapingOptions`, `PathFilterPredicate`, `RenderedFileDiff`, `SecretRedactionRule`, `SplitUnifiedDiffOptions`, `DiffParseErrorReason`, `FileDiffChunk`
   - `DiffFileSummary.binary?: boolean` is `true` when either blob sniffs as binary; absent for text files
 
 #### Lightweight entry points
 
 The main entry point bundles the git client and every LLM provider. If you only need redaction or chunking, import a subpath instead. Each one is a few kilobytes and has no runtime dependencies:
 
-| Import                         | Exports                                                                                                                                |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `@mcarvin/smart-diff/redact`   | `redactSecrets`, `DEFAULT_SECRET_PATTERNS`, type `SecretRedactionRule`                                                                 |
-| `@mcarvin/smart-diff/chunking` | `splitUnifiedDiffIntoFileChunks`, `groupDiffChunksByBudget`, `DiffParseError`, types `SplitUnifiedDiffOptions`, `DiffParseErrorReason` |
+| Import                         | Exports                                                                                                                                                                            |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@mcarvin/smart-diff/redact`   | `redactSecrets`, `DEFAULT_SECRET_PATTERNS`, type `SecretRedactionRule`                                                                                                             |
+| `@mcarvin/smart-diff/chunking` | `splitUnifiedDiffIntoFileChunks`, `splitUnifiedDiffByPaths`, `groupDiffChunksByBudget`, `DiffParseError`, types `SplitUnifiedDiffOptions`, `DiffParseErrorReason`, `FileDiffChunk` |
 
 ```js
 import { redactSecrets } from "@mcarvin/smart-diff/redact";
@@ -375,11 +375,11 @@ try {
 
 ##### Pairing chunks with file paths
 
-Chunks carry no structured path. To label them, ask git for the path list and pair the two by position, after checking that the counts match:
+Chunks carry no structured path. To label them, use `splitUnifiedDiffByPaths` with the path list from `git diff --name-only -z`, run with the same arguments as the patch:
 
 ```js
 import { execFileSync } from "node:child_process";
-import { splitUnifiedDiffIntoFileChunks } from "@mcarvin/smart-diff/chunking";
+import { splitUnifiedDiffByPaths } from "@mcarvin/smart-diff/chunking";
 
 const args = ["diff", "--cached", "--no-ext-diff", "--no-color"];
 const patch = execFileSync("git", args, { encoding: "utf8" });
@@ -389,14 +389,17 @@ const paths = execFileSync("git", [...args, "--name-only", "-z"], {
   .split("\0")
   .filter(Boolean);
 
-const chunks = splitUnifiedDiffIntoFileChunks(patch, { strict: true });
-if (chunks.length !== paths.length) {
-  throw new Error(`${chunks.length} patches for ${paths.length} paths`);
-}
-const files = chunks.map((diff, i) => ({ path: paths[i], diff }));
+const files = splitUnifiedDiffByPaths(patch, paths); // [{ path, diff }, ...]
 ```
 
-This is safe only when both lists come from the **same `git diff` invocation**: the same refs or `--cached`, pathspecs, and rename options (`-M` / `--no-renames`). Add `--name-only -z` and change nothing else. Otherwise the order can differ, and same-length lists will silently pair patches with the wrong files. Don't pair with `getChangedFiles` or another source whose order isn't git's. `-z` keeps unusual file names exactly as they are, where the default output would quote and escape them. For a rename, `--name-only` lists only the new path.
+It splits in strict mode, so malformed patches throw the reasons above. It also throws a `DiffParseError` when the two lists don't line up:
+
+- `path-count-mismatch`: the number of file patches and paths differ
+- `path-mismatch`: a chunk's headers name a different file than the path at the same position. `chunkIndex` says which chunk.
+
+The path in each chunk's header is read from `rename to` / `copy to`, then `+++ b/` (or `--- a/` for deletions), then the `diff --git` line, and git's quoting is decoded (for example, `"caf\303\251.txt"` becomes `café.txt`). For a rename, `--name-only` lists only the new path, and that's what is compared. When a chunk's path can't be read reliably, such as a `--no-prefix` or custom-prefix diff, that chunk is checked by count only.
+
+Even with these checks, get both lists from the **same `git diff` invocation**: the same refs or `--cached`, pathspecs, and rename options (`-M` / `--no-renames`). Add `--name-only -z` and change nothing else. Don't pair with `getChangedFiles` or another source whose order isn't git's. `-z` keeps unusual file names exactly as they are, where the default output would quote and escape them.
 
 ## AI coding agent skills (no API key)
 

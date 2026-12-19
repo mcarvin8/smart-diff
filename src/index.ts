@@ -287,6 +287,7 @@ export type {
   ChatResult,
   ChatUsage,
   DiffParseErrorReason,
+  FileDiffChunk,
   GenerateSummaryInput,
   LlmModelProvider,
   LlmProviderId,
@@ -315,6 +316,7 @@ export {
   resolveLlmBaseUrl,
   resolveLlmMaxDiffChars,
   resolveLlmMaxRetries,
+  splitUnifiedDiffByPaths,
   splitUnifiedDiffIntoFileChunks,
   truncateUnifiedDiffForLlm,
 } from "./ai/index.js";

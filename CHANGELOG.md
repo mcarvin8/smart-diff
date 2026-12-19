@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.12.0](https://github.com/mcarvin8/smart-diff/compare/v6.11.0...v6.12.0) (2026-12-19)
+
+
+### Features
+
+* add splitUnifiedDiffByPaths to pair diff chunks with file paths ([#118](https://github.com/mcarvin8/smart-diff/issues/118)) ([1b88c07](https://github.com/mcarvin8/smart-diff/commit/1b88c07b06640c5ff86e6a16a475e9c2b005ef65))
+
 ## [6.11.0](https://github.com/mcarvin8/smart-diff/compare/v6.10.0...v6.11.0) (2026-12-18)
 
 
